@@ -78,10 +78,37 @@ jobs:
         run: python scripts/check_wheels.py dist --public
       - name: Check a compatible plugin upgrade with the unchanged Host client
         run: |-
-          if ! python -c "from caddforge.host.conformance import Client"; then
-            python -m pip --isolated install --no-deps --force-reinstall "git+https://github.com/idorsia/caddforge-core.git@04a99bb06a821a7f0c336ccdba1cc0d56c29ccdf"
-          fi
+          python -m pip --isolated install --index-url https://pypi.org/simple caddforge-core==0.27.0
           python scripts/upgrade_check.py
+  selective:
+    name: Selective install (${{ matrix.plugin }})
+    runs-on: ubuntu-24.04
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [datascience, descriptors, docking, fep, md, ml, qm]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Resolve only one plugin and its optional Workbench provider
+        env:
+          PLUGIN: caddforge-${{ matrix.plugin }}
+        run: |-
+          python -m pip --isolated install --index-url https://pypi.org/simple --upgrade packaging pip
+          python scripts/compatibility.py bundle --constraints > pins.txt
+          python -m pip --isolated install --index-url https://pypi.org/simple --report install.json -c pins.txt "$PLUGIN" caddforge-gui
+          python -m pip check
+          python scripts/compatibility.py "$PLUGIN" > compatibility.json
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: compatibility-${{ matrix.plugin }}-3.12
+          path: compatibility.json
+          if-no-files-found: error
   full-install:
     name: Resolve and test the complete public bundle
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch'
@@ -119,9 +146,16 @@ jobs:
       - name: Install complete bundle from the public index
         run: |-
           python -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple --upgrade pip
-          python -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple dist/*.whl 'tomli; python_version < "3.11"'
+          python -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple --report install.json dist/*.whl 'tomli; python_version < "3.11"'
           python -m pip check
           python scripts/check_install.py
+          python -m pip --isolated install --index-url https://pypi.org/simple hatchling
+          python scripts/compatibility.py bundle > compatibility.json
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: compatibility-bundle-${{ matrix.python }}
+          path: compatibility.json
+          if-no-files-found: error
       - name: Report runner disk usage
         if: always()
         run: |-
@@ -134,6 +168,7 @@ jobs:
       - build
       - test
       - full-install
+      - selective
     runs-on: ubuntu-24.04
     environment:
       name: pypi

@@ -45,7 +45,7 @@ The exact contract is `project.dependencies` in `pyproject.toml`.
 | ML | `0.5.0` | `annalog`, `ui` |
 | QM | `0.3.0` | None |
 
-### Changes in 0.29.0 (release candidate)
+### Changes in 0.29.0 (published)
 
 - GUI 0.11.0 adds accessible field help and collapsible advanced setup controls.
 - FEP 0.11.0 adds optional reference-analogue prioritization and a reference
@@ -114,7 +114,8 @@ the complete installation job.
 ## Release workflow
 
 Prepare all versions, dependency floors, documentation and pins before pushing.
-Release GUI before FEP, then docs 0.8.0 and bundle 0.29.0. For each repository, push `main` with
+Derive the release order from runtime, optional and validation dependencies.
+For each repository, push `main` with
 `--no-follow-tags`, wait for branch CI on the reviewed commit, create its matching
 annotated tag on that commit, and push only that tag. Wait for publication before
 moving to the next repository. Tag creation requires no source edits. Preserve
@@ -127,3 +128,50 @@ before tag publication. The bundle's PyPI project is `caddforge` and its reposit
 is `caddforge-bundle`. These account settings are external to repository workflows.
 See the documentation [version matrix](https://github.com/idorsia/caddforge-docs/blob/main/docs/plugins/version-matrix.md)
 for the component contract and release sequence.
+
+## Compatibility reports (unreleased)
+
+The CI workflow produces a schema 1 `compatibility.json` per installation.
+Download it from the matching workflow run as
+`compatibility-bundle-3.10`, `compatibility-bundle-3.12` or
+`compatibility-<plugin>-3.12`. Keep the release commit and workflow run
+with the report. Workflow artifacts expire under repository retention
+settings. Preserve release reports alongside distribution archives.
+
+- `profile` identifies the installation tested. Selective jobs install
+  one requested plugin and the Workbench provider, with normal resolver
+  dependencies. MD also needs Descriptors and Docking. The full jobs
+  install the bundle with its declared runtime extras.
+- `bundle_requirements` records the release matrix. `artifacts` records
+  versions, filenames and SHA-256 values for resolved matrix packages.
+  Verify the chosen archive before installing. These references do not
+  lock third-party dependencies or authenticate an untrusted report.
+- `platform` records OS, architecture and Python. `qualification` covers
+  installation. Other combinations and external engines remain unknown.
+  `host.protocol` gives the supported major and inclusive minor range.
+  A null protocol identifies a legacy installation without Host support.
+- `host.tools` records the provider, Workbench status, declared target
+  requirements, operation blockers and which descriptors were checked.
+  The report checks a representative public batch tool per scientific
+  distribution. Full Host checks also install two versions of a new
+  fixture plugin against one client. Never use report membership or a
+  bundle pin as a tool allowlist. Negotiate with the installed runtime,
+  check the actual operation and recheck readiness on its execution target.
+
+From this source tree in a fresh Python 3.12 environment, reproduce a
+selective check with the following commands. Released Core 0.26.1 lacks
+the coordinated Host changes. `--allow-legacy` reports that absence.
+Legacy reports omit `host.tools` and `host.compatible_update_checked`.
+`optional_providers` lists potential integrations. Only a ready provider in
+the installed descriptor confirms availability. The separate CI upgrade
+fixture can use pinned Core source when the public wheel predates Host.
+That check cannot qualify a public runtime. Release-tag selective and full
+installation reports require Host support in the resolved public versions.
+
+```bash
+python -m pip install packaging
+python scripts/compatibility.py bundle --constraints > pins.txt
+python -m pip install --report install.json -c pins.txt caddforge-fep caddforge-gui
+python -m pip check
+python scripts/compatibility.py caddforge-fep --allow-legacy > compatibility.json
+```

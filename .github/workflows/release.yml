@@ -76,6 +76,12 @@ jobs:
         run: python scripts/run_ci_tests.py
       - name: Check bundle metadata and ownership
         run: python scripts/check_wheels.py dist --public
+      - name: Check a compatible plugin upgrade with the unchanged Host client
+        run: |-
+          if ! python -c "from caddforge.host.conformance import Client"; then
+            python -m pip --isolated install --no-deps --force-reinstall "git+https://github.com/idorsia/caddforge-core.git@04a99bb06a821a7f0c336ccdba1cc0d56c29ccdf"
+          fi
+          python scripts/upgrade_check.py
   full-install:
     name: Resolve and test the complete public bundle
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch'
